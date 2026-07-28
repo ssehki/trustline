@@ -4,46 +4,39 @@ from urllib.parse import urlparse
 
 app = Flask(__name__)
 
-# Headers we check for. "name" is the plain-language label a non-technical
-# visitor sees first; "technical" is the real header name shown in small
-# text underneath for anyone who does recognize it; "why" explains the
-# risk in everyday terms.
+# Headers we check for. "name" is the real technical header name (kept
+# visible so it still reads as legitimate/technical). "why" states plainly,
+# in cause-and-effect terms, what goes wrong without it.
 SECURITY_HEADERS = [
     {
         "key": "Strict-Transport-Security",
-        "name": "Keeps the connection locked once it's secure",
-        "technical": "Strict-Transport-Security (HSTS)",
-        "why": "Once your browser connects safely, this stops the site from ever quietly bumping you back down to an unprotected connection."
+        "name": "Strict-Transport-Security (HSTS)",
+        "why": "Without this, your connection can get quietly downgraded to an unsafe one — meaning anyone else on the same network could see what you're doing on this site."
     },
     {
         "key": "Content-Security-Policy",
-        "name": "Blocks unapproved scripts from running",
-        "technical": "Content-Security-Policy",
-        "why": "Limits what code is allowed to run on the page, so a hacked ad or comment box can't hijack the site and steal your info."
+        "name": "Content-Security-Policy",
+        "why": "Without this, a hacker who sneaks bad code onto the page can run it in your browser — which can mean stolen passwords or hidden tracking."
     },
     {
         "key": "X-Frame-Options",
-        "name": "Can't be secretly embedded in another site",
-        "technical": "X-Frame-Options",
-        "why": "Stops other sites from invisibly wrapping this page inside theirs to trick you into clicking something you didn't mean to."
+        "name": "X-Frame-Options",
+        "why": "Without this, another website can secretly hide this page inside theirs and trick you into clicking something you didn't mean to."
     },
     {
         "key": "X-Content-Type-Options",
-        "name": "Files can't be disguised as something else",
-        "technical": "X-Content-Type-Options",
-        "why": "Stops the browser from misreading a file's type in a way an attacker could use to sneak in malicious code."
+        "name": "X-Content-Type-Options",
+        "why": "Without this, an attacker can disguise a harmful file as something safe and trick your browser into running it."
     },
     {
         "key": "Referrer-Policy",
-        "name": "Limits what leaks when you click a link",
-        "technical": "Referrer-Policy",
-        "why": "Controls how much of the page you were just on gets shared with the next site you land on."
+        "name": "Referrer-Policy",
+        "why": "Without this, the web address of the page you're on can leak to the next site you click into — including any private info that address might contain."
     },
     {
         "key": "Permissions-Policy",
-        "name": "Camera, mic, and location locked by default",
-        "technical": "Permissions-Policy",
-        "why": "Blocks the page from accessing your camera, microphone, or location unless it explicitly asks and needs to."
+        "name": "Permissions-Policy",
+        "why": "Without this, the page has looser rules around requesting your camera, microphone, or location than it should."
     },
 ]
 
@@ -103,7 +96,6 @@ def analyze():
             passed += 1
         results.append({
             "name": h["name"],
-            "technical": h["technical"],
             "present": present,
             "why": h["why"],
             "value": resp.headers.get(h["key"], None),
@@ -168,9 +160,8 @@ LANDING = r"""
   <div class="hero">
     <p class="eyebrow">Security Audit Tool</p>
     <h1>Trustline</h1>
-    <p class="tagline">Every site makes security promises in its HTTP headers — HTTPS, clickjacking protection, content security policy, and more. Trustline checks whether it's actually keeping them, and grades the result in seconds.</p>
+    <p class="tagline">Every website makes silent promises about how it protects you — whether your connection is private, whether it can be tricked into running harmful code, whether your info can leak without you knowing. Trustline checks those promises and grades how well a site actually keeps them.</p>
     <a class="cta" href="/audit">Audit a site &rarr;</a>
-    <p class="footnote">Built by Rehi · Nothing you enter is stored or logged</p>
   </div>
 </body>
 </html>
@@ -288,10 +279,9 @@ PAGE = r"""
       httpsLi.innerHTML = `
         <div class="row ${data.https_enabled ? 'pass' : 'fail'}">
           <span class="mark">${data.https_enabled ? '✓' : '✕'}</span>
-          <span>Your connection to this site is encrypted</span>
+          <span>HTTPS</span>
         </div>
-        <p class="tech">HTTPS</p>
-        <p class="why">Scrambles the data traveling between your browser and this site, so nobody snooping on the connection in between can read it.</p>`;
+        <p class="why">Without this, your data travels in plain text — anyone else on the network could read what you're sending, including passwords.</p>`;
       checklist.appendChild(httpsLi);
 
       data.results.forEach(r => {
@@ -301,7 +291,6 @@ PAGE = r"""
             <span class="mark">${r.present ? '✓' : '✕'}</span>
             <span>${r.name}</span>
           </div>
-          <p class="tech">${r.technical}</p>
           <p class="why">${r.why}</p>`;
         checklist.appendChild(li);
       });
