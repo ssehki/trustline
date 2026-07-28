@@ -4,37 +4,46 @@ from urllib.parse import urlparse
 
 app = Flask(__name__)
 
-# Headers we check for, with a short plain-English reason each matters
+# Headers we check for. "name" is the plain-language label a non-technical
+# visitor sees first; "technical" is the real header name shown in small
+# text underneath for anyone who does recognize it; "why" explains the
+# risk in everyday terms.
 SECURITY_HEADERS = [
     {
         "key": "Strict-Transport-Security",
-        "name": "HSTS",
-        "why": "Forces browsers to only use HTTPS, blocking downgrade attacks."
+        "name": "Keeps the connection locked once it's secure",
+        "technical": "Strict-Transport-Security (HSTS)",
+        "why": "Once your browser connects safely, this stops the site from ever quietly bumping you back down to an unprotected connection."
     },
     {
         "key": "Content-Security-Policy",
-        "name": "Content-Security-Policy",
-        "why": "Restricts where scripts/styles can load from, blunting XSS."
+        "name": "Blocks unapproved scripts from running",
+        "technical": "Content-Security-Policy",
+        "why": "Limits what code is allowed to run on the page, so a hacked ad or comment box can't hijack the site and steal your info."
     },
     {
         "key": "X-Frame-Options",
-        "name": "X-Frame-Options",
-        "why": "Stops the site being embedded in a hidden iframe (clickjacking)."
+        "name": "Can't be secretly embedded in another site",
+        "technical": "X-Frame-Options",
+        "why": "Stops other sites from invisibly wrapping this page inside theirs to trick you into clicking something you didn't mean to."
     },
     {
         "key": "X-Content-Type-Options",
-        "name": "X-Content-Type-Options",
-        "why": "Stops browsers guessing file types in a way attackers can abuse."
+        "name": "Files can't be disguised as something else",
+        "technical": "X-Content-Type-Options",
+        "why": "Stops the browser from misreading a file's type in a way an attacker could use to sneak in malicious code."
     },
     {
         "key": "Referrer-Policy",
-        "name": "Referrer-Policy",
-        "why": "Controls how much of the URL leaks to other sites via referrer."
+        "name": "Limits what leaks when you click a link",
+        "technical": "Referrer-Policy",
+        "why": "Controls how much of the page you were just on gets shared with the next site you land on."
     },
     {
         "key": "Permissions-Policy",
-        "name": "Permissions-Policy",
-        "why": "Locks down access to camera, mic, location, etc. by default."
+        "name": "Camera, mic, and location locked by default",
+        "technical": "Permissions-Policy",
+        "why": "Blocks the page from accessing your camera, microphone, or location unless it explicitly asks and needs to."
     },
 ]
 
@@ -94,6 +103,7 @@ def analyze():
             passed += 1
         results.append({
             "name": h["name"],
+            "technical": h["technical"],
             "present": present,
             "why": h["why"],
             "value": resp.headers.get(h["key"], None),
@@ -116,8 +126,55 @@ def analyze():
 
 @app.route("/")
 def index():
+    return render_template_string(LANDING)
+
+
+@app.route("/audit")
+def audit_page():
     return render_template_string(PAGE)
 
+
+LANDING = r"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trustline — Security Header Audits</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#15130f; --surface:#1e1b16; --cream:#ede4d3; --muted:#8c8474;
+    --gold:#b9955c; --alert:#9c4a36; --hairline:#35312a;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;min-height:100vh;background:var(--bg);
+    background-image:radial-gradient(circle at 50% 30%, rgba(185,149,92,0.08), transparent 60%);
+    color:var(--cream);font-family:'IBM Plex Mono',monospace;
+    display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;}
+  .hero{max-width:560px;}
+  .eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin:0 0 18px;}
+  h1{font-family:'Fraunces',serif;font-weight:500;font-size:clamp(48px,9vw,72px);margin:0 0 22px;letter-spacing:-.02em;}
+  .tagline{color:var(--muted);font-size:15px;line-height:1.75;margin:0 0 40px;}
+  .cta{display:inline-block;padding:15px 34px;background:var(--gold);color:var(--bg);
+    text-decoration:none;font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:12px;
+    letter-spacing:.08em;text-transform:uppercase;transition:opacity .2s;}
+  .cta:hover{opacity:.85;}
+  .footnote{margin-top:52px;font-size:11px;color:var(--muted);letter-spacing:.02em;}
+</style>
+</head>
+<body>
+  <div class="hero">
+    <p class="eyebrow">Security Audit Tool</p>
+    <h1>Trustline</h1>
+    <p class="tagline">Every site makes security promises in its HTTP headers — HTTPS, clickjacking protection, content security policy, and more. Trustline checks whether it's actually keeping them, and grades the result in seconds.</p>
+    <a class="cta" href="/audit">Audit a site &rarr;</a>
+    <p class="footnote">Built by Rehi · Nothing you enter is stored or logged</p>
+  </div>
+</body>
+</html>
+"""
 
 PAGE = r"""
 <!DOCTYPE html>
@@ -158,12 +215,14 @@ PAGE = r"""
   .row.pass{color:var(--cream);} .row.fail{color:var(--muted);}
   .mark{width:14px;text-align:center;font-size:12px;}
   .row.pass .mark{color:var(--sage);} .row.fail .mark{color:var(--alert);}
-  .why{font-size:11px;color:var(--muted);margin:4px 0 0 24px;line-height:1.5;}
+  .tech{font-size:9px;color:var(--gold);text-transform:uppercase;letter-spacing:.06em;margin:3px 0 0 24px;opacity:.7;}
+  .why{font-size:11px;color:var(--muted);margin:5px 0 0 24px;line-height:1.5;}
 </style>
 </head>
 <body>
 <div class="card">
-  <p class="eyebrow">Security Audit · Header Scanner</p>
+  <a href="/" style="color:var(--muted);font-size:11px;text-decoration:none;">&larr; Trustline</a>
+  <p class="eyebrow" style="margin-top:14px;">Security Audit · Header Scanner</p>
   <h1>Header Audit</h1>
   <p class="sub">Enter any live site and see which HTTP security headers it's actually sending — the same headers browsers and scanners use to judge how a site defends itself.</p>
 
@@ -229,9 +288,10 @@ PAGE = r"""
       httpsLi.innerHTML = `
         <div class="row ${data.https_enabled ? 'pass' : 'fail'}">
           <span class="mark">${data.https_enabled ? '✓' : '✕'}</span>
-          <span>HTTPS enabled</span>
+          <span>Your connection to this site is encrypted</span>
         </div>
-        <p class="why">Encrypts traffic between the browser and the server.</p>`;
+        <p class="tech">HTTPS</p>
+        <p class="why">Scrambles the data traveling between your browser and this site, so nobody snooping on the connection in between can read it.</p>`;
       checklist.appendChild(httpsLi);
 
       data.results.forEach(r => {
@@ -241,6 +301,7 @@ PAGE = r"""
             <span class="mark">${r.present ? '✓' : '✕'}</span>
             <span>${r.name}</span>
           </div>
+          <p class="tech">${r.technical}</p>
           <p class="why">${r.why}</p>`;
         checklist.appendChild(li);
       });
