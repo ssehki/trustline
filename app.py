@@ -11,12 +11,12 @@ SECURITY_HEADERS = [
     {
         "key": "Strict-Transport-Security",
         "name": "Strict-Transport-Security (HSTS)",
-        "why": "Without this, your connection can get quietly downgraded to an unsafe one — meaning anyone else on the same network could see what you're doing on this site."
+        "why": "Without this, your connection can get quietly downgraded to an unsafe one. That means anyone else on the same network could see what you're doing on this site."
     },
     {
         "key": "Content-Security-Policy",
         "name": "Content-Security-Policy",
-        "why": "Without this, a hacker who sneaks bad code onto the page can run it in your browser — which can mean stolen passwords or hidden tracking."
+        "why": "Without this, a hacker who sneaks bad code onto the page can run it in your browser, which can mean stolen passwords or hidden tracking."
     },
     {
         "key": "X-Frame-Options",
@@ -31,7 +31,7 @@ SECURITY_HEADERS = [
     {
         "key": "Referrer-Policy",
         "name": "Referrer-Policy",
-        "why": "Without this, the web address of the page you're on can leak to the next site you click into — including any private info that address might contain."
+        "why": "Without this, the web address of the page you're on can leak to the next site you click into, including any private info that address might contain."
     },
     {
         "key": "Permissions-Policy",
@@ -77,7 +77,7 @@ def analyze():
             headers={"User-Agent": "VaultCheck-HeaderAudit/1.0"},
         )
     except requests.exceptions.SSLError:
-        return jsonify({"error": "SSL certificate issue — could not verify HTTPS."}), 502
+        return jsonify({"error": "SSL certificate issue. Could not verify HTTPS."}), 502
     except requests.exceptions.ConnectionError:
         return jsonify({"error": "Could not connect to that host."}), 502
     except requests.exceptions.Timeout:
@@ -132,7 +132,7 @@ LANDING = r"""
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Trustline — Security Header Audits</title>
+<title>Trustline: Security Header Audits</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -160,7 +160,7 @@ LANDING = r"""
   <div class="hero">
     <p class="eyebrow">Security Audit Tool</p>
     <h1>Trustline</h1>
-    <p class="tagline">Every website makes silent promises about how it protects you — whether your connection is private, whether it can be tricked into running harmful code, whether your info can leak without you knowing. Trustline checks those promises and grades how well a site actually keeps them.</p>
+    <p class="tagline">Every website makes silent promises about how it protects you. Whether your connection is private, whether it can be tricked into running harmful code, whether your info can leak without you knowing. Trustline checks those promises and grades how well a site actually keeps them.</p>
     <a class="cta" href="/audit">Audit a site &rarr;</a>
   </div>
 </body>
@@ -173,7 +173,7 @@ PAGE = r"""
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Header Audit — Security Header Scanner</title>
+<title>Header Audit: Security Header Scanner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -215,7 +215,7 @@ PAGE = r"""
   <a href="/" style="color:var(--muted);font-size:11px;text-decoration:none;">&larr; Trustline</a>
   <p class="eyebrow" style="margin-top:14px;">Security Audit · Header Scanner</p>
   <h1>Header Audit</h1>
-  <p class="sub">Enter any live site and see which HTTP security headers it's actually sending — the same headers browsers and scanners use to judge how a site defends itself.</p>
+  <p class="sub">Enter any live site and see which HTTP security headers it's actually sending. These are the same headers browsers and scanners use to judge how a site defends itself.</p>
 
   <div class="input-row">
     <input id="url" type="text" placeholder="example.com" autocomplete="off" spellcheck="false">
@@ -281,7 +281,7 @@ PAGE = r"""
           <span class="mark">${data.https_enabled ? '✓' : '✕'}</span>
           <span>HTTPS</span>
         </div>
-        <p class="why">Without this, your data travels in plain text — anyone else on the network could read what you're sending, including passwords.</p>`;
+        <p class="why">Without this, your data travels in plain text. Anyone else on the network could read what you're sending, including passwords.</p>`;
       checklist.appendChild(httpsLi);
 
       data.results.forEach(r => {
