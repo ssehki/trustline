@@ -1,0 +1,266 @@
+from flask import Flask, request, jsonify, render_template_string
+import requests
+from urllib.parse import urlparse
+
+app = Flask(__name__)
+
+# Headers we check for, with a short plain-English reason each matters
+SECURITY_HEADERS = [
+    {
+        "key": "Strict-Transport-Security",
+        "name": "HSTS",
+        "why": "Forces browsers to only use HTTPS, blocking downgrade attacks."
+    },
+    {
+        "key": "Content-Security-Policy",
+        "name": "Content-Security-Policy",
+        "why": "Restricts where scripts/styles can load from, blunting XSS."
+    },
+    {
+        "key": "X-Frame-Options",
+        "name": "X-Frame-Options",
+        "why": "Stops the site being embedded in a hidden iframe (clickjacking)."
+    },
+    {
+        "key": "X-Content-Type-Options",
+        "name": "X-Content-Type-Options",
+        "why": "Stops browsers guessing file types in a way attackers can abuse."
+    },
+    {
+        "key": "Referrer-Policy",
+        "name": "Referrer-Policy",
+        "why": "Controls how much of the URL leaks to other sites via referrer."
+    },
+    {
+        "key": "Permissions-Policy",
+        "name": "Permissions-Policy",
+        "why": "Locks down access to camera, mic, location, etc. by default."
+    },
+]
+
+
+def grade_from_score(passed, total):
+    pct = passed / total
+    if pct >= 0.9:
+        return "A"
+    if pct >= 0.7:
+        return "B"
+    if pct >= 0.5:
+        return "C"
+    if pct >= 0.3:
+        return "D"
+    return "F"
+
+
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+
+    if not url:
+        return jsonify({"error": "Enter a URL to audit."}), 400
+
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    parsed = urlparse(url)
+    if not parsed.netloc:
+        return jsonify({"error": "That doesn't look like a valid URL."}), 400
+
+    try:
+        resp = requests.get(
+            url,
+            timeout=8,
+            allow_redirects=True,
+            headers={"User-Agent": "VaultCheck-HeaderAudit/1.0"},
+        )
+    except requests.exceptions.SSLError:
+        return jsonify({"error": "SSL certificate issue — could not verify HTTPS."}), 502
+    except requests.exceptions.ConnectionError:
+        return jsonify({"error": "Could not connect to that host."}), 502
+    except requests.exceptions.Timeout:
+        return jsonify({"error": "Request timed out."}), 504
+    except requests.exceptions.RequestException:
+        return jsonify({"error": "Could not fetch that URL."}), 502
+
+    final_scheme = urlparse(resp.url).scheme
+    https_enabled = final_scheme == "https"
+
+    results = []
+    passed = 0
+    for h in SECURITY_HEADERS:
+        present = h["key"] in resp.headers
+        if present:
+            passed += 1
+        results.append({
+            "name": h["name"],
+            "present": present,
+            "why": h["why"],
+            "value": resp.headers.get(h["key"], None),
+        })
+
+    total_checks = len(SECURITY_HEADERS) + 1  # +1 for HTTPS
+    passed_total = passed + (1 if https_enabled else 0)
+    grade = grade_from_score(passed_total, total_checks)
+
+    return jsonify({
+        "url": resp.url,
+        "status_code": resp.status_code,
+        "https_enabled": https_enabled,
+        "grade": grade,
+        "passed": passed_total,
+        "total": total_checks,
+        "results": results,
+    })
+
+
+@app.route("/")
+def index():
+    return render_template_string(PAGE)
+
+
+PAGE = r"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Header Audit — Security Header Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#15130f; --surface:#1e1b16; --cream:#ede4d3; --muted:#8c8474;
+    --gold:#b9955c; --alert:#9c4a36; --amber:#b98a4e; --sage:#7e8b6e; --hairline:#35312a;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;min-height:100vh;background:var(--bg);
+    background-image:radial-gradient(circle at 50% 0%, rgba(185,149,92,0.06), transparent 60%);
+    color:var(--cream);font-family:'IBM Plex Mono',monospace;display:flex;justify-content:center;padding:48px 20px;}
+  .card{width:100%;max-width:560px;background:var(--surface);border:1px solid var(--hairline);border-radius:2px;padding:40px 32px;}
+  .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:0 0 14px;}
+  h1{font-family:'Fraunces',serif;font-weight:500;font-size:34px;margin:0 0 10px;letter-spacing:-.01em;}
+  .sub{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 28px;}
+  .input-row{display:flex;border:1px solid var(--hairline);background:var(--bg);}
+  #url{flex:1;background:transparent;border:none;outline:none;color:var(--cream);font-family:'IBM Plex Mono',monospace;font-size:14px;padding:14px 16px;}
+  .audit-btn{width:100%;margin-top:12px;padding:13px;background:var(--gold);color:var(--bg);border:none;
+    font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:opacity .2s;}
+  .audit-btn:hover{opacity:.85;} .audit-btn:disabled{opacity:.5;cursor:wait;}
+  .error{color:var(--alert);font-size:12.5px;margin-top:12px;}
+  .result{margin-top:32px;}
+  .grade-row{display:flex;align-items:baseline;gap:14px;margin-bottom:6px;}
+  .grade{font-family:'Fraunces',serif;font-size:52px;line-height:1;}
+  .grade-sub{color:var(--muted);font-size:12px;}
+  .final-url{color:var(--muted);font-size:11px;word-break:break-all;margin:0 0 22px;}
+  .checklist{list-style:none;margin:0;padding:0;border-top:1px solid var(--hairline);}
+  .checklist li{border-bottom:1px solid var(--hairline);padding:12px 0;}
+  .row{display:flex;align-items:center;gap:10px;font-size:13px;}
+  .row.pass{color:var(--cream);} .row.fail{color:var(--muted);}
+  .mark{width:14px;text-align:center;font-size:12px;}
+  .row.pass .mark{color:var(--sage);} .row.fail .mark{color:var(--alert);}
+  .why{font-size:11px;color:var(--muted);margin:4px 0 0 24px;line-height:1.5;}
+</style>
+</head>
+<body>
+<div class="card">
+  <p class="eyebrow">Security Audit · Header Scanner</p>
+  <h1>Header Audit</h1>
+  <p class="sub">Enter any live site and see which HTTP security headers it's actually sending — the same headers browsers and scanners use to judge how a site defends itself.</p>
+
+  <div class="input-row">
+    <input id="url" type="text" placeholder="example.com" autocomplete="off" spellcheck="false">
+  </div>
+  <button id="audit-btn" class="audit-btn">Run audit</button>
+  <p class="error" id="error" hidden></p>
+
+  <div id="result" class="result" hidden>
+    <div class="grade-row">
+      <span class="grade" id="grade"></span>
+      <span class="grade-sub" id="grade-sub"></span>
+    </div>
+    <p class="final-url" id="final-url"></p>
+    <ul class="checklist" id="checklist"></ul>
+  </div>
+</div>
+
+<script>
+  const urlInput = document.getElementById('url');
+  const btn = document.getElementById('audit-btn');
+  const errorEl = document.getElementById('error');
+  const result = document.getElementById('result');
+  const gradeEl = document.getElementById('grade');
+  const gradeSub = document.getElementById('grade-sub');
+  const finalUrl = document.getElementById('final-url');
+  const checklist = document.getElementById('checklist');
+
+  const gradeColor = { A: 'var(--gold)', B: 'var(--sage)', C: 'var(--amber)', D: 'var(--amber)', F: 'var(--alert)' };
+
+  async function runAudit(){
+    const url = urlInput.value.trim();
+    if (!url) { urlInput.focus(); return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Fetching headers…';
+    errorEl.hidden = true;
+    result.hidden = true;
+
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        errorEl.textContent = data.error || 'Something went wrong.';
+        errorEl.hidden = false;
+        return;
+      }
+
+      gradeEl.textContent = data.grade;
+      gradeEl.style.color = gradeColor[data.grade] || 'var(--cream)';
+      gradeSub.textContent = `${data.passed}/${data.total} checks passed · HTTP ${data.status_code}`;
+      finalUrl.textContent = data.url;
+
+      checklist.innerHTML = '';
+
+      const httpsLi = document.createElement('li');
+      httpsLi.innerHTML = `
+        <div class="row ${data.https_enabled ? 'pass' : 'fail'}">
+          <span class="mark">${data.https_enabled ? '✓' : '✕'}</span>
+          <span>HTTPS enabled</span>
+        </div>
+        <p class="why">Encrypts traffic between the browser and the server.</p>`;
+      checklist.appendChild(httpsLi);
+
+      data.results.forEach(r => {
+        const li = document.createElement('li');
+        li.innerHTML = `
+          <div class="row ${r.present ? 'pass' : 'fail'}">
+            <span class="mark">${r.present ? '✓' : '✕'}</span>
+            <span>${r.name}</span>
+          </div>
+          <p class="why">${r.why}</p>`;
+        checklist.appendChild(li);
+      });
+
+      result.hidden = false;
+    } catch (e) {
+      errorEl.textContent = 'Could not reach the audit server. Try again.';
+      errorEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Run audit';
+    }
+  }
+
+  btn.addEventListener('click', runAudit);
+  urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') runAudit(); });
+</script>
+</body>
+</html>
+"""
+
+if __name__ == "__main__":
+    app.run(debug=True)
